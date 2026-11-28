@@ -206,6 +206,24 @@ public class ChatCLI {
                     }
                     break;
 
+                case "!listUsers":
+                    if (partes.length == 2) {
+                        leitor.printAbove(String.join(", ",
+                                service.listarUsuariosDoGrupo(partes[1])));
+                    } else {
+                        leitor.printAbove("Método de uso: !listUsers <grupo>");
+                    }
+                    break;
+
+                case "!listGroups":
+                    if (partes.length == 1) {
+                        leitor.printAbove(String.join(", ",
+                                service.listarGruposDoUsuario()));
+                    } else {
+                        leitor.printAbove("Método de uso: !listGroups");
+                    }
+                    break;
+
                 case "!upload":
                     tratarUpload(entrada);
                     break;

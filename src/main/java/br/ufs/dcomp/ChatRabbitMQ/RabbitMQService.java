@@ -21,6 +21,8 @@ public class RabbitMQService {
 
     private static final String TIPO_PROTOBUF = "application/x-protobuf";
 
+    private static final String SUFIXO_ARQUIVOS = ".arquivos";
+
     private static final Path PASTA_RECEBIDOS =
             Paths.get("arquivos_recebidos")
                     .toAbsolutePath()
@@ -34,6 +36,8 @@ public class RabbitMQService {
     private Connection connection;
     private Channel channel;
     private Channel receiveChannel;
+    private Channel fileSendChannel;
+    private Channel fileReceiveChannel;
 
     public RabbitMQService(
             String host,
@@ -63,6 +67,8 @@ public class RabbitMQService {
         connection = factory.newConnection();
         channel = connection.createChannel();
         receiveChannel = connection.createChannel();
+        fileSendChannel = connection.createChannel();
+        fileReceiveChannel = connection.createChannel();
 
         System.out.println("Conectado ao RabbitMQ.");
     }
@@ -79,7 +85,14 @@ public class RabbitMQService {
                 false,
                 null
         );
-        System.out.println("Fila criada: " + usernameUsuario);
+        channel.queueDeclare(
+                usernameUsuario + SUFIXO_ARQUIVOS,
+                true,
+                false,
+                false,
+                null
+        );
+        System.out.println("Filas criadas para: " + usernameUsuario);
     }
 
     /**
@@ -165,9 +178,9 @@ public class RabbitMQService {
                         .deliveryMode(2)
                         .build();
 
-        channel.basicPublish(
+        fileSendChannel.basicPublish(
                 "",
-                destinatario,
+                destinatario + SUFIXO_ARQUIVOS,
                 propriedades,
                 dados
         );
@@ -195,8 +208,8 @@ public class RabbitMQService {
                         .deliveryMode(2)
                         .build();
 
-        channel.basicPublish(
-                nomeGrupo,
+        fileSendChannel.basicPublish(
+                nomeGrupo + SUFIXO_ARQUIVOS,
                 "",
                 propriedades,
                 dados
@@ -206,21 +219,33 @@ public class RabbitMQService {
     public void criarExchangeGrupo(String nomeGrupo) throws IOException {
         verificarConexao();
         channel.exchangeDeclare(nomeGrupo, "fanout", true);
+        channel.exchangeDeclare(nomeGrupo + SUFIXO_ARQUIVOS, "fanout", true);
     }
 
     public void adicionarUsuarioAoExchange(String usuario, String nomeGrupo) throws IOException {
         verificarConexao();
         channel.queueBind(usuario, nomeGrupo, "");
+        channel.queueBind(usuario + SUFIXO_ARQUIVOS, nomeGrupo + SUFIXO_ARQUIVOS, "");
     }
 
     public void removerUsuarioDoExchange(String usuario, String nomeGrupo) throws IOException {
         verificarConexao();
         channel.queueUnbind(usuario, nomeGrupo, "");
+        channel.queueUnbind(usuario + SUFIXO_ARQUIVOS, nomeGrupo + SUFIXO_ARQUIVOS, "");
     }
 
     public void removerExchangeGrupo(String nomeGrupo) throws IOException {
         verificarConexao();
         channel.exchangeDelete(nomeGrupo);
+        channel.exchangeDelete(nomeGrupo + SUFIXO_ARQUIVOS);
+    }
+
+    public java.util.Set<String> listarUsuariosDoGrupo(String nomeGrupo) throws IOException {
+        return new ManagementApi(host, username, password).listUsers(nomeGrupo);
+    }
+
+    public java.util.Set<String> listarGruposDoUsuario() throws IOException {
+        return new ManagementApi(host, username, password).listGroups(usernameUsuario);
     }
 
     /**
@@ -263,6 +288,23 @@ public class RabbitMQService {
                 usernameUsuario,
                 true,
                 rabbitConsumer
+        );
+
+        // Consumidor da fila de arquivos, em um canal separado.
+        fileReceiveChannel.basicConsume(
+                usernameUsuario + SUFIXO_ARQUIVOS,
+                true,
+                new DefaultConsumer(fileReceiveChannel) {
+                    @Override
+                    public void handleDelivery(
+                            String consumerTag,
+                            Envelope envelope,
+                            AMQP.BasicProperties properties,
+                            byte[] body) throws IOException {
+
+                        processarMensagemProtobuf(body, consumidor);
+                    }
+                }
         );
     }
 
@@ -419,6 +461,12 @@ public class RabbitMQService {
             }
             if (receiveChannel != null && receiveChannel.isOpen()) {
                 receiveChannel.close();
+            }
+            if (fileSendChannel != null && fileSendChannel.isOpen()) {
+                fileSendChannel.close();
+            }
+            if (fileReceiveChannel != null && fileReceiveChannel.isOpen()) {
+                fileReceiveChannel.close();
             }
             if (connection != null && connection.isOpen()) {
                 connection.close();
