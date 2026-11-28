@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.List;
 
 public class ChatCLI {
 
@@ -215,17 +216,22 @@ public class ChatCLI {
                     }
                     break;
 
-                case "!listGroups":
-                    if (partes.length == 1) {
-                        leitor.printAbove(String.join(", ",
-                                service.listarGruposDoUsuario()));
-                    } else {
-                        leitor.printAbove("Método de uso: !listGroups");
-                    }
-                    break;
-
                 case "!upload":
                     tratarUpload(entrada);
+                    break;
+
+                case "!listGroups":
+                    try {
+                        List<String> grupos = service.listarGruposUsuarios();
+
+                        if (grupos.isEmpty()) {
+                           leitor.printAbove("Nao é participante de nenhum grupo");
+                        } else {
+                            leitor.printAbove(String.join(", ", grupos));
+                        }
+                    } catch (Exception e) {
+                        leitor.printAbove("Erro ao listar grupos: " + e.getMessage());
+                    }
                     break;
 
                 default:

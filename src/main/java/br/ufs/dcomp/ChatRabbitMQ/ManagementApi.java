@@ -42,24 +42,9 @@ public class ManagementApi {
         return usuarios;
     }
 
-    // Grupos = exchanges ligados à fila de texto do usuário.
-    public Set<String> listGroups(String usuario) throws IOException {
-        JsonArray bindings = get("/queues/%2F/" + codificar(usuario) + "/bindings");
-        Set<String> grupos = new LinkedHashSet<>();
-
-        for (JsonElement e : bindings) {
-            String origem = e.getAsJsonObject().get("source").getAsString();
-
-            if (!origem.isEmpty()) { // ignora o exchange padrão
-                grupos.add(origem);
-            }
-        }
-        return grupos;
-    }
-
     private JsonArray get(String caminho) throws IOException {
         // %2F é o vhost "/"
-        URL url = new URL("http://" + host + ":15672/api" + caminho);
+        URL url = new URL("http://" + host + ":8080/api" + caminho);
 
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestProperty("Authorization", auth);

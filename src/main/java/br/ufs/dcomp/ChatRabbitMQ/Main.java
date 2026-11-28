@@ -11,7 +11,7 @@ public class Main{
 
         //estabelecimento da conexao com o rabbit, é necessário alterar o ip para o ip atual da instância
         RabbitMQService service = new RabbitMQService(
-            "54.210.180.209",
+            "44.197.251.109",
             "admin",
             "password",
             usuario

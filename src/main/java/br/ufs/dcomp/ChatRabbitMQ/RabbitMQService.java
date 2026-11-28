@@ -16,6 +16,21 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.function.Consumer;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Base64;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 public class RabbitMQService {
 
@@ -63,7 +78,7 @@ public class RabbitMQService {
         factory.setPassword(password);
         factory.setVirtualHost("/");
         factory.setConnectionTimeout(10000);
-
+        
         connection = factory.newConnection();
         channel = connection.createChannel();
         receiveChannel = connection.createChannel();
@@ -242,10 +257,6 @@ public class RabbitMQService {
 
     public java.util.Set<String> listarUsuariosDoGrupo(String nomeGrupo) throws IOException {
         return new ManagementApi(host, username, password).listUsers(nomeGrupo);
-    }
-
-    public java.util.Set<String> listarGruposDoUsuario() throws IOException {
-        return new ManagementApi(host, username, password).listGroups(usernameUsuario);
     }
 
     /**
@@ -474,5 +485,48 @@ public class RabbitMQService {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    public List<String> listarGruposUsuarios() throws IOException, InterruptedException{
+        String usuario = URLEncoder.encode(usernameUsuario, StandardCharsets.UTF_8).replace("+", "%20");
+
+        String url = "http://" + host + ":8080/api/queues/%2F/" + usuario + "/bindings";
+        String credenciais = username + ":" + password;
+        String autenticacao = Base64.getEncoder().encodeToString(credenciais.getBytes(StandardCharsets.UTF_8));
+
+        HttpClient client = HttpClient.newHttpClient();
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(url))
+            .header("Authorization", "Basic " + autenticacao)
+            .header("Accept", "application/json")
+            .GET()
+            .build();
+
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if(response.statusCode() != 200) {
+            throw new IOException("Erro ao consultar os grupos. HTTP " + response.statusCode() + ": " + response.body());
+        }
+
+        JsonArray bindings = JsonParser.parseString(response.body()).getAsJsonArray();
+
+        List<String> grupos = new ArrayList<>();
+
+        for (JsonElement elemento : bindings) {
+            JsonObject binding = elemento.getAsJsonObject();
+            String origem = binding.get("source").getAsString();
+            String destino = binding.get("destination").getAsString();
+            String tipoDestino = binding.get("destination_type").getAsString();
+
+            if(!origem.isEmpty() && destino.equals(usernameUsuario) && tipoDestino.equals("queue")) {
+                if (!grupos.contains(origem)) {
+                    grupos.add(origem);
+                }
+            }
+        }
+
+        Collections.sort(grupos);
+        return grupos;
+
     }
 }
